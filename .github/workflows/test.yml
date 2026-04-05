@@ -1,0 +1,52 @@
+name: Test
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  verify-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Rego unit tests
+        run: docker run --rm -v "$PWD":/repo -w /repo openpolicyagent/conftest:latest verify --policy policy
+
+  smoke-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secure compose fixture should pass
+        run: docker run --rm -v "$PWD":/repo -w /repo openpolicyagent/conftest:latest test tests/fixtures/secure-compose.yml --policy policy
+      - name: Insecure compose fixture should fail
+        id: invalid
+        continue-on-error: true
+        run: docker run --rm -v "$PWD":/repo -w /repo openpolicyagent/conftest:latest test tests/fixtures/insecure-compose.yml --policy policy
+      - name: Assert insecure fixture was denied
+        if: steps.invalid.outcome != 'failure'
+        run: |
+          echo "Expected insecure fixture to fail policy checks"
+          exit 1
+
+  policy-junit-report:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate JUnit report for secure fixture
+        run: docker run --rm -v "$PWD":/repo -w /repo openpolicyagent/conftest:latest test tests/fixtures/secure-compose.yml --policy policy --output junit > policy-report.xml
+      - name: Publish policy JUnit report
+        if: always()
+        uses: dorny/test-reporter@v2
+        with:
+          name: Docker Compose Policy Report
+          path: policy-report.xml
+          reporter: java-junit
