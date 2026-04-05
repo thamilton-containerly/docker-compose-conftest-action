@@ -1,0 +1,12 @@
+services:
+  API:
+    image: nginx:latest
+    privileged: true
+    user: root
+    cap_add:
+      - SYS_ADMIN
+    security_opt: []
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "8080:80"
